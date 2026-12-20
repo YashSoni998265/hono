@@ -1,0 +1,107 @@
+# Graveyard Shift's CI for github.com/YashSoni998265/hono, rendered from templates/target-ci.yml in graveyard-shift (src/tools/target-ci.ts).
+# Design decisions 8 and 11:
+#   - pull requests to "main" and pushes to it: install, the tests with coverage (lcov), and the SonarQube Cloud
+#     scan with sonar.qualitygate.wait=true, so this check is green on a commit only if its quality gate passed;
+#   - pull requests only: Stryker on the changed source lines (at most 10 minutes), and the mutants the tests do not
+#     catch go to SonarQube as external issues with a RELIABILITY impact, so new untested logic fails the gate.
+# The target's environment settings (`env` in its graveyard-shift settings) apply to every step: tests and Stryker.
+# This check sets the pace of a night (the crew reads each pull request's gate before the next one), so it installs only
+# what the tests need (`ci.install_command`), keeps the dependencies between runs (`ci.cache`), and installs the tools
+# the target does not have (the coverage provider, Stryker) in folders of their own, never through its package manager.
+name: Graveyard Shift
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+permissions:
+  contents: read
+env: {}
+jobs:
+  test-and-scan:
+    name: Tests, mutants and SonarQube Cloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.21.0
+      # The dependencies, kept between runs: with the same lockfile and install command the install finds them in place.
+      - name: Cache the dependencies
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: |
+            node_modules
+          key: graveyard-deps-${{ runner.os }}-node24.21.0-990b7cf5bce5-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install
+        working-directory: .
+        run: "npx --yes pnpm@12.6.0 install --frozen-lockfile"
+      # Vitest's coverage provider, when the target has none: the version matching its Vitest, in a folder of its own.
+      - name: Coverage provider (when the target has none)
+        working-directory: .
+        run: |
+          if node --input-type=module -e "import.meta.resolve('@vitest/coverage-v8')" 2>/dev/null; then
+            echo "the target has @vitest/coverage-v8"
+          else
+            version="$(node -p "require('vitest/package.json').version")"
+            npm install --prefix "$GITHUB_WORKSPACE/.graveyard-tools" --no-package-lock --no-audit --no-fund --legacy-peer-deps "@vitest/coverage-v8@$version"
+            mkdir -p "$GITHUB_WORKSPACE/node_modules/@vitest"
+            ln -sfn "$GITHUB_WORKSPACE/.graveyard-tools/node_modules/@vitest/coverage-v8" "$GITHUB_WORKSPACE/node_modules/@vitest/coverage-v8"
+            echo "installed @vitest/coverage-v8@$version, for Vitest $version"
+          fi
+      - name: Tests with coverage (lcov)
+        working-directory: .
+        run: "npx vitest run --config vitest.graveyard-shift.config.mts --coverage.enabled --coverage.reportsDirectory=coverage --coverage.reporter=lcov --coverage.reporter=text-summary"
+      # On a pull request the checkout is GitHub's merge commit; its first parent is the base branch. The converter only
+      # reads and writes files inside the checkout, so its files go to .graveyard-shift/ (never committed, never scanned).
+      - name: Lines this pull request changed
+        id: changes
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p .graveyard-shift
+          git diff --no-color --no-ext-diff --unified=0 HEAD^1 HEAD > .graveyard-shift/changes.diff
+          mutate="$(node --disable-warning=ExperimentalWarning .github/graveyard-shift/stryker-to-sonar.mts ranges --diff .graveyard-shift/changes.diff --package-path . --include src)"
+          echo "Stryker will mutate: ${mutate:-nothing}"
+          echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
+      # Stryker goes into a folder of its own (never through the target's package manager: npm would break a yarn
+      # workspace), and without its peer dependencies, so it loads the target's own test runner from the repo's node_modules.
+      # A target with `vitest` settings gives Stryker its settings file, so Stryker runs the same tests as the step above.
+      - name: Install Stryker
+        if: steps.changes.outputs.mutate != ''
+        run: npm install --prefix .graveyard-stryker --no-package-lock --no-audit --no-fund --legacy-peer-deps @stryker-mutator/core@10.1.1 @stryker-mutator/vitest-runner@10.1.1
+      - name: Stryker on the changed lines (at most 10 minutes)
+        id: stryker
+        if: steps.changes.outputs.mutate != ''
+        working-directory: .
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          MUTATE: ${{ steps.changes.outputs.mutate }}
+        run: node "$GITHUB_WORKSPACE/.graveyard-stryker/node_modules/@stryker-mutator/core/bin/stryker.js" run "$GITHUB_WORKSPACE/.github/graveyard-shift/stryker.config.json" --testRunner vitest --coverageAnalysis perTest --reporters json,clear-text --mutate "$MUTATE"
+      - name: Mutants not caught → SonarQube external issues
+        id: convert
+        if: steps.stryker.outcome == 'success'
+        run: node --disable-warning=ExperimentalWarning .github/graveyard-shift/stryker-to-sonar.mts convert --diff .graveyard-shift/changes.diff --report ./reports/mutation/mutation.json --out .graveyard-shift/stryker-sonar.json --package-path .
+      - name: SonarQube Cloud scan
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=yashsoni998265
+            -Dsonar.projectKey=YashSoni998265_hono
+            -Dsonar.sources=src
+            -Dsonar.exclusions=**/*.test.*,**/*.spec.*,**/__tests__/**,**/__mocks__/**
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=600
+            ${{ steps.convert.outcome == 'success' && '-Dsonar.externalIssuesReportPaths=.graveyard-shift/stryker-sonar.json' || '' }}
+      # A pull request whose mutants could not be checked is not green, even when its gate passed.
+      - name: Fail when Stryker did not finish
+        if: steps.stryker.outcome == 'failure' || steps.stryker.outcome == 'cancelled'
+        run: |
+          echo "::error::Stryker did not finish on the changed lines (time limit 10 minutes, or an error); see its step."
+          exit 1

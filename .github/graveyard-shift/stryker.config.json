@@ -1,0 +1,5 @@
+{
+  "vitest": {
+    "configFile": "vitest.graveyard-shift.config.mts"
+  }
+}
