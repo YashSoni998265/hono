@@ -123,6 +123,77 @@ describe('Hooks', () => {
       await new Promise((r) => setTimeout(r))
       expect(root.innerHTML).toBe('<div><button><div>1</div></button></div>')
     })
+
+    it('keeps the old content after the transition while the new content is still suspended', async () => {
+      let resolve: () => void
+      const promise = new Promise<void>((r) => (resolve = r))
+
+      const Counter = ({ count }: { count: number }) => {
+        use(promise)
+        return <div>{count}</div>
+      }
+
+      const App = () => {
+        const [count, setCount] = useState(0)
+        return (
+          <Suspense fallback={<div>Loading...</div>}>
+            <div>
+              <button
+                onClick={() => {
+                  startTransition(() => {
+                    setCount((c) => c + 1)
+                  })
+                }}
+              >
+                {count ? <Counter count={count} /> : count}
+              </button>
+            </div>
+          </Suspense>
+        )
+      }
+      render(<App />, root)
+      root.querySelector('button')?.click()
+      for (let i = 0; i < 5; i++) {
+        await new Promise((r) => setTimeout(r))
+        expect(root.innerHTML).toBe('<div><button>0</button></div>')
+      }
+      resolve!()
+      await new Promise((r) => setTimeout(r))
+      expect(root.innerHTML).toBe('<div><button><div>1</div></button></div>')
+    })
+
+    it('does not treat a later setState as part of a finished transition', async () => {
+      const promise = new Promise<void>(() => {})
+
+      const Counter = ({ count }: { count: number }) => {
+        use(promise)
+        return <div>{count}</div>
+      }
+
+      const App = () => {
+        const [count, setCount] = useState(0)
+        const [, setOther] = useState(0)
+        return (
+          <Suspense fallback={<div>Loading...</div>}>
+            <div>
+              <button
+                id='transition'
+                onClick={() => startTransition(() => setOther((o) => o + 1))}
+              />
+              <button id='plain' onClick={() => setCount((c) => c + 1)}>
+                {count ? <Counter count={count} /> : count}
+              </button>
+            </div>
+          </Suspense>
+        )
+      }
+      render(<App />, root)
+      ;(root.querySelector('#transition') as HTMLElement).click()
+      await new Promise((r) => setTimeout(r))
+      ;(root.querySelector('#plain') as HTMLElement).click()
+      await new Promise((r) => setTimeout(r))
+      expect(root.innerHTML).toBe('<div>Loading...</div>')
+    })
   })
 
   describe('useTransition()', () => {
@@ -309,7 +380,86 @@ describe('Hooks', () => {
     })
   })
 
+  describe('useTransition() follow-up update', () => {
+    it('renders normally after the transition when the node suspends on that render', async () => {
+      let suspend = false
+      const promise = new Promise<void>(() => {})
+      const Content = () => {
+        if (suspend) {
+          use(promise)
+        }
+        return <div>content</div>
+      }
+      const App = () => {
+        const [, setCount] = useState(0)
+        const [, startTransition] = useTransition()
+        return (
+          <Suspense fallback={<div>Loading...</div>}>
+            <button onClick={() => startTransition(() => setCount((c) => c + 1))} />
+            <Content />
+          </Suspense>
+        )
+      }
+      render(<App />, root)
+      expect(root.innerHTML).toBe('<button></button><div>content</div>')
+      root.querySelector('button')?.click()
+      for (let i = 0; i < 5; i++) {
+        await Promise.resolve()
+      }
+      suspend = true
+      for (let i = 0; i < 5; i++) {
+        await new Promise((r) => setTimeout(r))
+      }
+      expect(root.innerHTML).toBe('<div>Loading...</div>')
+    })
+
+    it('does not update again when the node was rerendered after the transition', async () => {
+      let called = 0
+      let setOther: (n: number) => void
+      const App = () => {
+        const [, setCount] = useState(0)
+        const [other, setOtherState] = useState(0)
+        const [, startTransition] = useTransition()
+        setOther = setOtherState
+        called++
+        return (
+          <button onClick={() => startTransition(() => setCount((c) => c + 1))}>{other}</button>
+        )
+      }
+      render(<App />, root)
+      root.querySelector('button')?.click()
+      for (let i = 0; i < 5; i++) {
+        await Promise.resolve()
+      }
+      setOther!(1)
+      for (let i = 0; i < 5; i++) {
+        await Promise.resolve()
+      }
+      const calledAfterRerender = called
+      expect(root.innerHTML).toBe('<button>1</button>')
+      for (let i = 0; i < 5; i++) {
+        await new Promise((r) => setTimeout(r))
+      }
+      expect(called).toBe(calledAfterRerender)
+    })
+  })
+
   describe('useDeferredValue()', () => {
+    it('applies the deferred value when nothing suspends', async () => {
+      const App = () => {
+        const [count, setCount] = useState(0)
+        const c = useDeferredValue(count)
+        return <button onClick={() => setCount((c) => c + 1)}>{c}</button>
+      }
+      render(<App />, root)
+      expect(root.innerHTML).toBe('<button>0</button>')
+      root.querySelector('button')?.click()
+      for (let i = 0; i < 5; i++) {
+        await new Promise((r) => setTimeout(r))
+      }
+      expect(root.innerHTML).toBe('<button>1</button>')
+    })
+
     it('deferred', async () => {
       const promiseMap = {} as Record<number, Promise<number>>
       const getPromise = (count: number) => {
