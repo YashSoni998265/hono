@@ -176,7 +176,10 @@ describe('Hooks', () => {
         return (
           <Suspense fallback={<div>Loading...</div>}>
             <div>
-              <button id='transition' onClick={() => startTransition(() => setOther((o) => o + 1))} />
+              <button
+                id='transition'
+                onClick={() => startTransition(() => setOther((o) => o + 1))}
+              />
               <button id='plain' onClick={() => setCount((c) => c + 1)}>
                 {count ? <Counter count={count} /> : count}
               </button>
