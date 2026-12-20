@@ -107,12 +107,12 @@ const runCallback = (type: PendingType, callback: Function): void => {
   try {
     const res = callback()
     if (res instanceof Promise) {
-      res.then(resolve, resolve)
+      void res.then(resolve, resolve)
     } else {
       resolve!()
     }
   } finally {
-    pendingStack.pop()
+    void pendingStack.pop()
   }
 }
 
@@ -170,7 +170,7 @@ export const useDeferredValue: UseDeferredValue = <T>(value: T, ...rest: [T | un
   }
   setValues([values[0], value])
   updateHook = undefined
-  pendingStack.pop()
+  void pendingStack.pop()
 
   return values[0]
 }
@@ -210,7 +210,7 @@ export const useState: UseStateType = <T>(
             PendingType | 3,
             Promise<void>,
           ]
-          Promise.all([
+          void Promise.all([
             pendingType === 3
               ? node
               : update([pendingType, false, localUpdateHook as UpdateHook], node),
@@ -228,14 +228,14 @@ export const useState: UseStateType = <T>(
                 if (lastVC !== node.vC) {
                   return
                 }
-                update([pendingType === 3 ? 1 : 0, false, localUpdateHook as UpdateHook], node)
+                void update([pendingType === 3 ? 1 : 0, false, localUpdateHook as UpdateHook], node)
               })
             }
 
             requestAnimationFrame(addUpdateTask)
           })
         } else {
-          update([0, false, localUpdateHook as UpdateHook], node)
+          void update([0, false, localUpdateHook as UpdateHook], node)
         }
       }
     },
