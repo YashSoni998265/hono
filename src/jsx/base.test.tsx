@@ -3,7 +3,7 @@
 import type { HtmlEscapedString } from '../utils/html'
 import type { Child, JSXNode } from './base'
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { cloneElement, jsx, Fragment } from './base'
+import { cloneElement, jsx, Fragment, shallowEqual } from './base'
 
 describe('cloneElement', () => {
   it('should clone an element with new props', () => {
@@ -149,5 +149,17 @@ describe('declarative Shadow DOM boolean attributes', () => {
 describe('style attributes', () => {
   it.each([null, undefined])('should omit a %s style attribute', (style) => {
     expect((<div style={style as never} />).toString()).toBe('<div></div>')
+  })
+})
+
+describe('shallowEqual', () => {
+  it('should ignore key order when children are empty on both sides', () => {
+    // Empty children are skipped only when both key lists are sorted into the same order.
+    expect(shallowEqual({ x: 1, children: [] }, { children: [], x: 1 })).toBe(true)
+    expect(shallowEqual({ children: [], x: 1 }, { x: 1, children: [] })).toBe(true)
+  })
+
+  it('should still detect differing values regardless of key order', () => {
+    expect(shallowEqual({ x: 1, children: [] }, { children: [], x: 2 })).toBe(false)
   })
 })
