@@ -64,7 +64,7 @@ const run = async (
       console.error(e)
     }
   } finally {
-    stream.close()
+    void stream.close()
   }
 }
 
@@ -95,7 +95,7 @@ export const streamSSE = (
   c.header('Cache-Control', 'no-cache')
   c.header('Connection', 'keep-alive')
 
-  run(stream, cb, onError)
+  void run(stream, cb, onError)
 
   return c.newResponse(stream.responseReadable)
 }
