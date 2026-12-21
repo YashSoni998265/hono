@@ -116,6 +116,16 @@ describe('isValidTagName', () => {
     expect(isValidTagName(name)).toBe(false)
   })
 
+  test.each`
+    name
+    ${'a!b'}
+    ${'a?b'}
+    ${'foo-!'}
+    ${'foo-?'}
+  `('should allow "!" and "?" when not the first character of "$name"', ({ name }) => {
+    expect(isValidTagName(name)).toBe(true)
+  })
+
   it('should keep validating names after the valid tag name cache is reset', () => {
     for (let i = 0; i < 257; i++) {
       expect(isValidTagName(`custom-${i}`)).toBe(true)
@@ -319,6 +329,7 @@ describe('styleObjectForEach', () => {
       ['CSS hex escape that decodes to a delimiter byte', 'red\\3b '],
       ['vertical tab inside a quoted string', '"\vfoo"'],
       ['trailing solidus that is not a comment start', 'a/'],
+      ['asterisk right after a closed comment', 'red/* hi */*'],
     ])('keeps CSS-safe edge case — %s', (_, value) => {
       const fn = vi.fn()
       styleObjectForEach({ color: value }, fn)
