@@ -42,7 +42,7 @@ const parseCidrPrefix = (rule: string, prefix: string, max: number): number => {
   if (!/^[0-9]{1,3}$/.test(prefix)) {
     throw new TypeError(`Invalid rule: ${rule}`)
   }
-  const parsedPrefix = parseInt(prefix)
+  const parsedPrefix = Number.parseInt(prefix)
   if (parsedPrefix > max) {
     throw new TypeError(`Invalid rule: ${rule}`)
   }
