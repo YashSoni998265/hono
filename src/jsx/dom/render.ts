@@ -631,7 +631,7 @@ export const build = (context: Context, node: NodeObject, children?: Child[]): v
     let oldChildrenByKey: Map<unknown, Node> | undefined
     for (let i = 0; i < children.length; i++) {
       if (Array.isArray(children[i])) {
-        children.splice(i, 1, ...((children[i] as unknown[]).flat(Infinity) as Child[]))
+        void children.splice(i, 1, ...((children[i] as unknown[]).flat(Infinity) as Child[]))
         i--
         continue
       }
@@ -917,7 +917,7 @@ export const update = async (
     resolve as UpdateMapResolve,
     () => {
       if (context[2]) {
-        context[2](context, node, (context) => {
+        void context[2](context, node, (context) => {
           updateSync(context, node)
         }).then(() => (resolve as UpdateMapResolve)(node))
       } else {
