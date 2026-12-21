@@ -149,6 +149,24 @@ describe('isMatchForRule', () => {
     }
   )
 
+  test.each([
+    '192.168.0.0/x24',
+    '192.168.0.0/-1',
+    '192.168.0.0/ 24',
+    '192.168.0.0/24x',
+    '192.168.0.0/24 ',
+    '192.168.0.0/8abc',
+    '::1/x64',
+    '::1/64x',
+    '::1/0x10',
+  ])('Should throw for CIDR prefix with non-digit characters: %s', (rule) => {
+    expect(() =>
+      ipRestriction(() => '127.0.0.1', {
+        allowList: [rule],
+      })
+    ).toThrow(`Invalid rule: ${rule}`)
+  })
+
   it('star', async () => {
     expect(await isMatch({ addr: '192.168.2.0', type: 'IPv4' }, '*')).toBeTruthy()
     expect(await isMatch({ addr: '192.168.2.1', type: 'IPv4' }, '*')).toBeTruthy()
