@@ -48,7 +48,9 @@ export async function verifying(
 }
 
 function pemToBinary(pem: string): Uint8Array<ArrayBuffer> {
-  return decodeBase64(pem.replace(/-+(BEGIN|END).*?-+/g, '').replace(/\s/g, ''))
+  return decodeBase64(
+    pem.replace(/(?<!-)-+(?:BEGIN|END)[^-\n\r\u2028\u2029]*-+/g, '').replace(/\s/g, '')
+  )
 }
 
 async function importPrivateKey(key: SignatureKey, alg: KeyImporterAlgorithm): Promise<CryptoKey> {
