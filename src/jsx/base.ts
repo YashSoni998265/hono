@@ -487,8 +487,8 @@ export const shallowEqual = (a: Props, b: Props): boolean => {
     return true
   }
 
-  const aKeys = Object.keys(a).sort()
-  const bKeys = Object.keys(b).sort()
+  const aKeys = Object.keys(a).sort((x, y) => x.localeCompare(y))
+  const bKeys = Object.keys(b).sort((x, y) => x.localeCompare(y))
   if (aKeys.length !== bKeys.length) {
     return false
   }
