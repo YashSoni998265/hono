@@ -225,7 +225,7 @@ class Hono<
     app: Hono<SubEnv, SubSchema, SubBasePath, SubCurrentPath>
   ): Hono<E, MergeSchemaPath<SubSchema, MergePath<BasePath, SubPath>> | S, BasePath, CurrentPath> {
     const subApp = this.basePath(path)
-    app.routes.map((r) => {
+    app.routes.forEach((r) => {
       let handler
       if (app.errorHandler === errorHandler) {
         handler = r.handler
