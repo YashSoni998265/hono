@@ -60,7 +60,7 @@ export const useOptimistic = <T, N>(
   const [optimisticState, setOptimisticState] = useState(state)
   if (actions.size > 0) {
     // wait for every action to settle, even if one of them rejects
-    Promise.allSettled(actions).then(() => {
+    void Promise.allSettled(actions).then(() => {
       setOptimisticState(state)
     })
   } else {
