@@ -194,6 +194,22 @@ describe('Body Limit Middleware', () => {
       expect(await res.text()).toBe(smallContent)
     })
 
+    it('should treat an empty Content-Length value as 0', async () => {
+      // A negative limit is exceeded by a length of 0, but not by an unparsable length
+      const strictApp = new Hono()
+      strictApp.use('*', bodyLimit({ maxSize: -1 }))
+      strictApp.post('/test', (c) => c.text('ok'))
+
+      const res = await strictApp.request('/test', {
+        method: 'POST',
+        headers: { 'Content-Length': '' },
+        body: 'abc',
+        duplex: 'half',
+      } as RequestInit)
+
+      expect(res.status).toBe(413)
+    })
+
     it('should handle only Transfer-Encoding header correctly', async () => {
       const content = 'test'
       const stream = new ReadableStream({
