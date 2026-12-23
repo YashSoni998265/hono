@@ -160,7 +160,7 @@ export const createCssContext = ({
     ;(className as HtmlEscapedString).isEscaped = true
     ;(className as HtmlEscapedString).callbacks = [addClassNameToContext]
     const promise = Promise.resolve(className)
-    Object.assign(promise, cssClassName)
+    void Object.assign(promise, cssClassName)
 
     promise.toString = cssJsxDomObject.toString
     return promise
